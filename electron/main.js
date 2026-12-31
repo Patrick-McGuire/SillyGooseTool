@@ -34,7 +34,7 @@ let lastBoardDisplayName = '';
 // since this is a substring match against the prefix.
 const BOARD_FAMILIES = [
   { id: 'SillyGoose', prefix: 'SillyGoose', variants: [1, 2] },
-  { id: 'SeriousGoose', prefix: 'SeriousGoose', variants: [1] }
+  { id: 'SeriousGoose', prefix: 'SeriousGoose', variants: [1, 3] }
 ];
 
 // Adafruit USB vendor ID. All our boards enumerate under Adafruit's VID and set

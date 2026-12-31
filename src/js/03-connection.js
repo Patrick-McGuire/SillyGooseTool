@@ -629,8 +629,8 @@ class Connection {
     // The hex payload is the flight computer's raw LogDataStruct, prefixed with one
     // RADIO_MSG_TELEMETRY type byte (see Avionics.h/RadioMessageType_e) - CLI responses
     // (RADIO_MSG_CLI_RESPONSE) never reach this function, GroundStationRelay::tick() forwards
-    // those as raw text directly instead (see its own comment), so every RADIO_RX line here is
-    // guaranteed telemetry.
+    // those as raw text directly instead (see its own comment). Anything else it relays (e.g. a
+    // nearby ground station's --send uplink) fails the type/length check below and is dropped.
     handleGroundRadioRx(line) {
         const parts = line.split('\t');
         if (parts.length < 4) return;
@@ -650,8 +650,8 @@ class Connection {
             DebugLog.warn('ground', 'RADIO_RX before any LOG_FORMAT - dropping');
             return;
         }
-        if (payload.length !== this.logFormat.size) {
-            DebugLog.warn('ground', `RADIO_RX payload is ${payload.length} bytes, log format is ${this.logFormat.size} - dropping`);
+        if (raw[0] !== RADIO_MSG_TELEMETRY || payload.length !== this.logFormat.size) {
+            DebugLog.warn('ground', `RADIO_RX type ${raw[0]}, ${payload.length} bytes, log format is ${this.logFormat.size} - dropping`);
             return;
         }
 

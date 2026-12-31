@@ -288,9 +288,12 @@ const ALTIMETER_PROFILES = {
     SeriousGoose: {
         id: "SeriousGoose",
         displayName: "SeriousGoose",
-        configs: [...SILLY_GOOSE_CONFIGS, ...RADIO_CONFIGS],
+        configs: [...SILLY_GOOSE_CONFIGS, ...RADIO_CONFIGS, { id: "PYRO_SHORT_CURRENT_LIMIT", label: "Pyro Short Current Limit (amps, 0 = off, V3 only)" }],
         configFields: SERIOUS_GOOSE_CONFIG_FIELDS,
-        firmwareVariants: [{ value: "V1", label: "SeriousGoose V1" }],
+        firmwareVariants: [
+            { value: "V1", label: "SeriousGoose V1" },
+            { value: "V3", label: "SeriousGoose V3" }
+        ],
         pyroChannels: ["drogue", "main", "aux"],
         armable: true,
         // Also matches an old already-deployed SeriousGooseGroundV1 unit (pre-GROUND_STATION_MODE
@@ -321,6 +324,7 @@ const ALL_BOARD_FAMILIES = ALTIMETER_PROFILES;
 // Preamble: 'SGB', struct size (u16), CRC16 of the tab-joined field names (u16) - checked
 // against the LOG_FORMAT line the board sent just before it.
 const BIN_MAGIC = [0x53, 0x47, 0x42]; // 'SGB'
+const RADIO_MSG_TELEMETRY = 0; // Avionics.h RadioMessageType_e - first byte of a relayed radio packet
 const LOG_EMPTY = 0xFF, LOG_DATA = 0x01, LOG_NEW_FLIGHT = 0x02, LOG_MESSAGE = 0x03, LOG_MESSAGE_CONTINUATION = 0x04, LOG_CONFIG = 0x05, LOG_CONFIG_CONTINUATION = 0x06;
 // CRC-16/CCITT (poly 0x1021, init 0xFFFF) — matches firmware src/util/CRC.h crc16().
 function crc16(bytes) {
