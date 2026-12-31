@@ -282,12 +282,18 @@ function createWindow() {
     }
   });
 
-  // Permissions required for the Web Serial/Bluetooth APIs to work.
+  // Debug probe (WebHID, see 11-probe.js): the renderer filters for known CMSIS-DAP probes, take the first.
+  win.webContents.session.on('select-hid-device', (event, details, callback) => {
+    event.preventDefault();
+    callback(details.deviceList.length ? details.deviceList[0].deviceId : null);
+  });
+
+  // Permissions required for the Web Serial/Bluetooth/HID APIs to work.
   win.webContents.session.setPermissionCheckHandler(
-    (_webContents, permission) => permission === 'serial' || permission === 'bluetooth'
+    (_webContents, permission) => permission === 'serial' || permission === 'bluetooth' || permission === 'hid'
   );
   win.webContents.session.setDevicePermissionHandler(
-    (details) => details.deviceType === 'serial' || details.deviceType === 'bluetooth'
+    (details) => details.deviceType === 'serial' || details.deviceType === 'bluetooth' || details.deviceType === 'hid'
   );
 
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
