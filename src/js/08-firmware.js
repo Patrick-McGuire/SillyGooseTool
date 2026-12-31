@@ -198,6 +198,7 @@ const USB_PID_BOARD_MAP = {
     // an already-deployed, not-yet-re-flashed ground station still auto-detects correctly.
     0x5004: { familyId: 'SeriousGoose', variant: 'V1' },
     0x5005: { familyId: 'RadioBoard', variant: 'V1' },
+    0x5006: { familyId: 'SeriousGoose', variant: 'V3' },
 };
 
 // Exposed separately from fwDetectFamilyFromUsbIds() so 03-connection.js's
