@@ -14,6 +14,7 @@ let fwBusy = false;
 let fwReconnectCancel = false; // set when the user clicks Reconnect manually
 let fwAppPid = null;           // USB productId of the app firmware (captured pre-flash);
                                // lets auto-reconnect tell the app apart from the bootloader
+let fwConfigBackup = null;     // { CONFIG_ID: value } read before flashing, restored after reconnect
 
 function fwStatus(msg, color = '#cbd5e1') {
     const el = document.getElementById('fw-status');
@@ -339,6 +340,52 @@ async function fwTryAutoReconnect(conn, timeoutMs = 15000) {
     }
 }
 
+// Sends a CLI Get and resolves with the board's "X is set to: v" reply, or null on timeout.
+function fwCfgQuery(conn, id) {
+    return new Promise(resolve => {
+        const done = (v) => { clearTimeout(timer); unsub(); resolve(v); };
+        const unsub = Telemetry.subscribe(`cfg.${id}`, done);
+        const timer = setTimeout(() => done(null), 1000);
+        conn.sendCmd(id === 'ARMED' ? '--armed' : `--${id}`).catch(() => done(null));
+    });
+}
+
+// A config ID change resets every stored value to its default on first boot (including ARMED,
+// which defaults to true), so read everything before flashing and put it back afterwards.
+async function fwBackupConfig(conn) {
+    fwConfigBackup = {};
+    for (const id of [...conn.configs.filter(c => !c.readOnly).map(c => c.id), ...(conn.profile.armable ? ['ARMED'] : [])]) {
+        const v = await fwCfgQuery(conn, id);
+        if (v != null) fwConfigBackup[id] = v;
+    }
+    const list = Object.entries(fwConfigBackup).map(([k, v]) => `${k}=${v}`).join(', ');
+    DebugLog.info('firmware', 'config backup: ' + list);
+    logTerm(list ? `Config backup: ${list}` : 'Config backup: board did not answer, nothing to restore.', list ? '#38bdf8' : '#f59e0b');
+}
+
+// Writes back only the values that differ from the backup, then reads each one again to verify.
+async function fwRestoreConfig(conn) {
+    const backup = fwConfigBackup;
+    fwConfigBackup = null;
+    if (!backup || !Object.keys(backup).length || !conn.port) return;
+    fwStatus('Restoring configuration…');
+    let fw = null;
+    for (let i = 0; i < 10 && fw == null && conn.port; i++) fw = await fwCfgQuery(conn, 'FIRMWARE_VERSION');
+    if (fw == null) { logTerm('Board did not answer: configuration NOT restored (backed-up values are listed above).', 'red'); return; }
+    const restored = [], skipped = [];
+    for (const [id, v] of Object.entries(backup)) {
+        const now = await fwCfgQuery(conn, id);
+        if (now == null) { skipped.push(`${id} (unknown)`); continue; }
+        if (now === v) continue;
+        await conn.sendCmd(id === 'ARMED' ? (v === '0' ? '--disarm' : '--arm') : `--${id} -set ${/\s/.test(v) ? `"${v}"` : v}`);
+        if (await fwCfgQuery(conn, id) === v) restored.push(`${id}=${v}`); else skipped.push(`${id} (rejected)`);
+    }
+    const msg = `Config restore on ${fw}: ${restored.length ? 'restored ' + restored.join(', ') : 'all values kept'}${skipped.length ? '; skipped ' + skipped.join(', ') : ''}`;
+    DebugLog.info('firmware', msg);
+    logTerm(msg, skipped.length ? '#f59e0b' : '#22c55e');
+    fwStatus(msg, skipped.length ? '#f59e0b' : '#22c55e');
+}
+
 async function fwDoUpdate(conn, isRetry) {
     if (fwBusy) return;
     const localUf2 = fwLocalUf2;
@@ -380,6 +427,12 @@ async function fwDoUpdate(conn, isRetry) {
                 fwStatus('Downloading firmware…');
                 uf2Path = await window.sgFirmware.download(url);
             }
+        }
+
+        fwConfigBackup = null;
+        if (connected && !conn.forwardToRadio) {
+            fwStatus('Backing up board configuration…');
+            await fwBackupConfig(conn);
         }
 
         // 2) Enter the bootloader (auto touch when connected, else manual). Already
@@ -438,6 +491,7 @@ async function fwDoUpdate(conn, isRetry) {
         fwShowBtn('fw-reconnect-btn', true);
         if (await fwTryAutoReconnect(conn)) {
             fwShowBtn('fw-reconnect-btn', false);
+            await fwRestoreConfig(conn);
             fwStatus('Done — reconnected. Check Firmware Version under System Configuration.', '#22c55e');
             DebugLog.info('firmware', 'flash + auto-reconnect succeeded');
         } else if (!fwReconnectCancel) {
@@ -489,7 +543,7 @@ async function initFirmware(conn) {
     document.getElementById('fw-reconnect-btn').onclick = () => {
         fwReconnectCancel = true;                 // stop any in-flight auto-reconnect
         fwShowBtn('fw-reconnect-btn', false);
-        conn.connect();                           // user gesture -> requestPort -> auto-select
+        conn.connect().then(() => fwRestoreConfig(conn)); // user gesture -> requestPort -> auto-select
     };
     // Re-detect the board whenever the tab is opened (the board may have been
     // connected after the app started).
@@ -539,7 +593,7 @@ async function initFirmwareBrowser(conn) {
     document.getElementById('fw-reconnect-btn').onclick = () => {
         fwReconnectCancel = true;
         fwShowBtn('fw-reconnect-btn', false);
-        conn.connect();
+        conn.connect().then(() => fwRestoreConfig(conn));
     };
     document.getElementById('fw-tab-btn').addEventListener('click', () => fwDetectFamilyFromUsbIds(conn));
     fwDetectFamilyFromUsbIds(conn);
