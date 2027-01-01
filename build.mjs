@@ -72,6 +72,9 @@ if (!appJs.includes('{{NAVBALL_DATA_URI}}')) {
 }
 appJs = appJs.replaceAll('{{NAVBALL_DATA_URI}}', navballDataUri);
 
+// Bootloader images for the Debug probe panel's one-click update (11-probe.js's PROBE_UPDATES).
+appJs = appJs.replace(/\{\{BASE64:([\w./-]+)\}\}/g, (_, f) => needBytes(resolve(ASSETS, f)).toString('base64'));
+
 const thirdPartyNotice = `Plotly.js v2.27.0 - https://github.com/plotly/plotly.js
 Copyright (c) 2012-2023 Plotly, Inc. Licensed MIT.
 
@@ -86,6 +89,9 @@ Copyright (c) 2009 Kazuhiko Arase. Licensed MIT.
 
 three.js r128 - https://github.com/mrdoob/three.js
 Copyright (c) 2010-2022 three.js authors. Licensed MIT.
+
+uf2-samd21 bootloader (SeriousGoose V3 build) - https://github.com/Patrick-McGuire/uf2-samd21
+Copyright (c) Microsoft. Licensed MIT.
 
 Full license notes: see LICENSES.md alongside this file.`;
 

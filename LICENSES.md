@@ -14,3 +14,8 @@ The local logo image in `src/assets/logo.png` is bundled as a data URI by `build
 The navball texture in `src/assets/navball.png` is from AerospaceNU's
 `pyqt_groundstation` (src/Assets/navball.png), reused with permission as a
 same-org ground-station tool; that repo has no LICENSE file of its own.
+
+The SeriousGoose V3 bootloader in `src/assets/bootloaders/bootloader-seriousgoose_v3-1af9b4c.bin`
+(flashed by the Debug probe panel's update button) is UF2 bootloader firmware built by CI from
+https://github.com/Patrick-McGuire/uf2-samd21, branch `seriousgoose-v3`, commit `1af9b4c`, a fork
+of https://github.com/adafruit/uf2-samdx1. MIT license, Copyright (c) Microsoft.

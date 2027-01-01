@@ -355,33 +355,43 @@
             <div style="font-size: 0.75rem; color: #94a3b8;">DEBUG PROBE (SWD)</div>
             <div style="font-size:0.8rem; color:#cbd5e1; line-height:1.45;">
                 Programs the chip directly through an Atmel-ICE (or another CMSIS-DAP probe) on the
-                board's SWD header, in place of Atmel Studio. SAMD51 (SeriousGoose) and SAMD21
-                (SillyGoose). Reading leaves the board running; writing halts it and resets it afterwards.
+                board's SWD header, in place of Atmel Studio. The update button brings the board picked
+                above to its bundled bootloader and fuses, writing only what differs; the board is halted
+                while writing and reset afterwards.
             </div>
             <div style="display:flex; gap:10px; align-items:center;">
-                <button id="probe-connect-btn" class="btn btn-secondary probe-btn" style="width:170px">Connect + Read Fuses</button>
-                <span id="probe-chip" style="font-size:0.75rem; color:#94a3b8;"></span>
+                <button id="probe-update-btn" class="btn probe-btn" style="width:210px">Update bootloader + fuses</button>
+                <span id="probe-update-note" style="font-size:0.75rem; color:#94a3b8;"></span>
             </div>
-            <div class="fw-field">
-                <label class="fw-label">Bootloader</label>
-                <button id="probe-bl-btn" class="btn btn-secondary probe-btn" style="width:120px">Choose .bin</button>
-                <input type="file" id="probe-bl-input" accept=".bin" style="display:none">
-                <button id="probe-flash-btn" class="btn btn-warn" style="width:90px" disabled>Flash</button>
-                <span id="probe-bl-name" style="font-size:0.75rem; color:#94a3b8;"></span>
-            </div>
-            <div class="fw-field">
-                <label class="fw-label">Fuses</label>
-                <input type="text" id="probe-w0" placeholder="word 0" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
-                <input type="text" id="probe-w1" placeholder="word 1" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
-                <button id="probe-fuse-write-btn" class="btn btn-warn probe-btn" style="width:110px">Write Fuses</button>
-            </div>
-            <div id="probe-fuse-decoded" style="font-size:0.75rem; color:#94a3b8; white-space:pre-line; padding-left:80px;"></div>
-            <div class="fw-field">
-                <label class="fw-label">Read-out</label>
-                <input type="text" id="probe-addr" value="0x00000000" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
-                <input type="text" id="probe-len" placeholder="length (all flash)" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
-                <button id="probe-dump-btn" class="btn btn-secondary probe-btn" style="width:110px">Read to File</button>
-            </div>
+            <div id="probe-chip" style="font-size:0.75rem; color:#94a3b8;"></div>
+            <details>
+                <summary style="font-size:0.8rem; color:#cbd5e1; cursor:pointer; margin-bottom:10px;">Advanced</summary>
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                    <div>
+                        <button id="probe-connect-btn" class="btn btn-secondary probe-btn" style="width:170px">Connect + Read Fuses</button>
+                    </div>
+                    <div class="fw-field">
+                        <label class="fw-label">Bootloader</label>
+                        <button id="probe-bl-btn" class="btn btn-secondary probe-btn" style="width:120px">Choose .bin</button>
+                        <input type="file" id="probe-bl-input" accept=".bin" style="display:none">
+                        <button id="probe-flash-btn" class="btn btn-warn" style="width:90px" disabled>Flash</button>
+                        <span id="probe-bl-name" style="font-size:0.75rem; color:#94a3b8;"></span>
+                    </div>
+                    <div class="fw-field">
+                        <label class="fw-label">Fuses</label>
+                        <input type="text" id="probe-w0" placeholder="word 0" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
+                        <input type="text" id="probe-w1" placeholder="word 1" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
+                        <button id="probe-fuse-write-btn" class="btn btn-warn probe-btn" style="width:110px">Write Fuses</button>
+                    </div>
+                    <div id="probe-fuse-decoded" style="font-size:0.75rem; color:#94a3b8; white-space:pre-line; padding-left:80px;"></div>
+                    <div class="fw-field">
+                        <label class="fw-label">Read-out</label>
+                        <input type="text" id="probe-addr" value="0x00000000" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
+                        <input type="text" id="probe-len" placeholder="length (all flash)" style="background:#111827; border:1px solid var(--border); color:white; padding:6px; border-radius:6px; width:110px">
+                        <button id="probe-dump-btn" class="btn btn-secondary probe-btn" style="width:110px">Read to File</button>
+                    </div>
+                </div>
+            </details>
             <div id="probe-progress-wrap" style="display:none; background:#111827; border:1px solid var(--border); border-radius:6px; height:10px; overflow:hidden;">
                 <div id="probe-progress-bar" style="height:100%; width:0%; background:var(--accent); transition:width .15s;"></div>
             </div>

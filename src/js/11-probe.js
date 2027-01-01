@@ -129,6 +129,15 @@ const PROBE_CHIPS = [
     }
 ];
 
+// One-click update targets, keyed by the Firmware tab's "<board> <variant>". fuses = [bits set here, their values] in user word 0.
+const PROBE_UPDATES = {
+    'SeriousGoose V3': {
+        chip: 'SAMD51', did: 0x60060505, name: 'bootloader-seriousgoose_v3-1af9b4c.bin',
+        image: '{{BASE64:bootloaders/bootloader-seriousgoose_v3-1af9b4c.bin}}',
+        fuses: [0x3C0007FF, 0x340003F4]   // BOOTPROT 13 (16 KB), BOD33 enabled at level 250 (3.0 V), action reset
+    }
+};
+
 function probeWdtText(en, always, per, win, ew, wen) {
     return `WDT ${en ? 'enabled' : 'disabled'}${always ? ' (always on)' : ''}, period ${per} (${((8 << per) / 1024).toFixed(2)} s), window ${win}, early warning ${ew}, window mode ${wen ? 'on' : 'off'}`;
 }
@@ -171,6 +180,31 @@ async function probeVerify(p, addr, data) {
     const back = await p.readMem(addr, data.length);
     const bad = back.findIndex((b, i) => b !== data[i]);
     if (bad >= 0) throw new Error(`verify failed at ${hex8(addr + bad)}: wrote 0x${data[bad].toString(16)}, read 0x${back[bad].toString(16)}`);
+}
+
+// Both expect the core halted (probeWithHalt). The image must be a whole number of erase blocks.
+async function probeWriteBootloader(p, t, image) {
+    const lift = !!t.chip.CMD.SBPDIS;
+    if (lift) {
+        await probeNvmCmd(p, t.chip, t.chip.CMD.SBPDIS, 0);  // lifts BOOTPROT until CBPDIS or reset; the fuses stay as they are
+        if (!(await p.read32(NVMCTRL + 0x10) & (1 << 21))) throw new Error('could not lift boot protection (STATUS.BPDIS still clear)');
+    }
+    try {
+        for (let a = 0; a < image.length; a += t.block) await probeNvmCmd(p, t.chip, t.chip.CMD.ERASE, a);
+        await probeProgram(p, t, 0, image, t.page, t.chip.CMD.WP);
+        await probeVerify(p, 0, image);
+    } finally {
+        if (lift) await probeNvmCmd(p, t.chip, t.chip.CMD.CBPDIS, 0);
+    }
+}
+async function probeWriteUserRow(p, t, row, w0, w1) {
+    const next = row.slice();
+    const dv = new DataView(next.buffer);
+    dv.setUint32(0, w0, true);
+    dv.setUint32(4, w1, true);
+    await probeNvmCmd(p, t.chip, t.chip.CMD.ERASE_USER, USER_ROW);
+    await probeProgram(p, t, USER_ROW, next, t.chip.userUnit, t.chip.CMD.WRITE_USER);
+    await probeVerify(p, USER_ROW, next);
 }
 
 // Halts the core around a write, then resets it on success or lets it run again on failure.
@@ -255,6 +289,7 @@ async function probeRun(label, fn) {
         probeBusy = false;
         document.querySelectorAll('.probe-btn').forEach(b => b.disabled = false);
         document.getElementById('probe-flash-btn').disabled = !probeBootloader;
+        probeShowUpdate();
     }
 }
 
@@ -275,22 +310,9 @@ function probeFlashBootloader() {
     return probeRun('Flash bootloader', async (p, t) => {
         const padded = new Uint8Array(Math.ceil(data.length / t.block) * t.block).fill(0xFF);
         padded.set(data);
-        const lift = !!t.chip.CMD.SBPDIS;
-        if (!lift && t.chip.bootprotBytes((await probeReadFuses(p, t)).w0)) throw new Error('BOOTPROT protects the bootloader: set BOOTPROT to 7 in the fuses, power-cycle the board, then flash again.');
+        if (!t.chip.CMD.SBPDIS && t.chip.bootprotBytes((await probeReadFuses(p, t)).w0)) throw new Error('BOOTPROT protects the bootloader: set BOOTPROT to 7 in the fuses, power-cycle the board, then flash again.');
         if (!confirm(`Erase ${hex8(0)}-${hex8(padded.length - 1)} on ${t.chip.name} ${t.serial} and write ${name} (${data.length} bytes)?\n\nThe board is halted while writing and reset afterwards.`)) return 'Cancelled.';
-        await probeWithHalt(p, t, async () => {
-            if (lift) {
-                await probeNvmCmd(p, t.chip, t.chip.CMD.SBPDIS, 0);  // lifts BOOTPROT until CBPDIS or reset; the fuses stay as they are
-                if (!(await p.read32(NVMCTRL + 0x10) & (1 << 21))) throw new Error('could not lift boot protection (STATUS.BPDIS still clear)');
-            }
-            try {
-                for (let a = 0; a < padded.length; a += t.block) await probeNvmCmd(p, t.chip, t.chip.CMD.ERASE, a);
-                await probeProgram(p, t, 0, padded, t.page, t.chip.CMD.WP);
-                await probeVerify(p, 0, padded);
-            } finally {
-                if (lift) await probeNvmCmd(p, t.chip, t.chip.CMD.CBPDIS, 0);
-            }
-        });
+        await probeWithHalt(p, t, () => probeWriteBootloader(p, t, padded));
         return `Bootloader ${name} written and verified (${data.length} bytes); board reset.`;
     });
 }
@@ -304,19 +326,48 @@ function probeWriteFuses() {
         if (!confirm(`Write fuses on ${t.chip.name} ${t.serial}?\n\nword 0: ${hex8(w0)} -> ${hex8(n0)}\nword 1: ${hex8(w1)} -> ${hex8(n1)}\n\n${t.chip.decode(n0, n1).join('\n')}\n\n` +
             'Reserved and calibration bits are kept. The current user row is saved to a file first. The board is halted, the user row erased and rewritten, then the board is reset.')) return 'Cancelled.';
         probeSave(`userrow-${t.chip.name}-${t.serial.split(' ')[0]}-${Date.now()}.bin`, row);
-        const next = row.slice();
-        const dv = new DataView(next.buffer);
-        dv.setUint32(0, n0, true);
-        dv.setUint32(4, n1, true);
-        await probeWithHalt(p, t, async () => {
-            await probeNvmCmd(p, t.chip, t.chip.CMD.ERASE_USER, USER_ROW);
-            await probeProgram(p, t, USER_ROW, next, t.chip.userUnit, t.chip.CMD.WRITE_USER);
-            await probeVerify(p, USER_ROW, next);
-        });
+        await probeWithHalt(p, t, () => probeWriteUserRow(p, t, row, n0, n1));
         document.getElementById('probe-w0').value = hex8(n0);
         document.getElementById('probe-w1').value = hex8(n1);
         probeShowFuses();
         return `Fuses written and verified (word 0 ${hex8(n0)}, word 1 ${hex8(n1)}); board reset.`;
+    });
+}
+
+function probeBoardName() {
+    return `${document.getElementById('fw-family').value} ${document.getElementById('fw-variant').value}`;
+}
+function probeShowUpdate() {
+    const name = probeBoardName(), u = PROBE_UPDATES[name];
+    document.getElementById('probe-update-btn').disabled = probeBusy || !navigator.hid || !u;
+    document.getElementById('probe-update-note').textContent = u ? `${name}: ${u.name}` : `no bundled bootloader for ${name}`;
+}
+
+// Brings the selected board to its bundled bootloader and fuses, writing only what differs.
+function probeUpdate() {
+    const name = probeBoardName(), u = PROBE_UPDATES[name];
+    const image = Uint8Array.from(atob(u.image), c => c.charCodeAt(0));
+    const step = async (what, fn) => { try { return await fn(); } catch (e) { throw new Error(`${what}: ${e.message}`); } };
+    return probeRun(`Update ${name}`, async (p, t) => {
+        if (t.chip.name !== u.chip || (t.did & 0xFFFFF0FF) !== (u.did & 0xFFFFF0FF)) throw new Error(`${name} needs a ${u.chip} with DSU DID ${hex8(u.did)}; this chip is ${t.chip.name} ${hex8(t.did)}. Nothing written.`);
+        const sn = t.serial.split(' ')[0];
+        const { row, w0, w1 } = await step('reading fuses', () => probeReadFuses(p, t));
+        for (let o = 0; o < row.length; o += 64) logTerm(`user row backup ${sn} +${o}: ${[...row.subarray(o, o + 64)].map(b => b.toString(16).padStart(2, '0')).join('')}`);
+        const n0 = ((w0 & ~u.fuses[0]) | u.fuses[1]) >>> 0;
+        const back = await step('reading bootloader', () => p.readMem(0, image.length));
+        const flash = back.some((b, i) => b !== image[i]), fuses = n0 !== w0;
+        if (!flash && !fuses) return `${name} ${sn}: bootloader and fuses already up to date; nothing written.`;
+        const was = t.chip.decode(w0, w1), now = t.chip.decode(n0, w1);
+        if (!confirm(`Update ${name} (${t.chip.name} ${t.serial})?\n\nBootloader: ${flash ? `will be flashed (${u.name})` : 'already up to date'}\n` +
+            `Fuses: ${fuses ? `word 0 ${hex8(w0)} -> ${hex8(n0)}\n` + was.map((l, i) => l === now[i] ? '' : `  ${l}\n  -> ${now[i]}\n`).join('') : 'already correct\n'}` +
+            '\nThe board is halted while writing and reset afterwards.')) return 'Cancelled.';
+        await probeWithHalt(p, t, async () => {
+            if (flash) await step('flashing bootloader', () => probeWriteBootloader(p, t, image));
+            if (fuses) await step('writing fuses', () => probeWriteUserRow(p, t, row, n0, w1));
+        });
+        const msg = `${name} ${sn}: bootloader ${flash ? 'flashed' : 'already up to date'}, fuses ${fuses ? `${hex8(w0)} -> ${hex8(n0)}` : 'already correct'}; verified, board reset.`;
+        logTerm(msg);
+        return msg;
     });
 }
 
@@ -340,6 +391,8 @@ function probeInit() {
         probeShowFuses();
         return `Connected to ${t.chip.name}; fuses read.`;
     });
+    document.getElementById('probe-update-btn').onclick = probeUpdate;
+    document.getElementById('fw-variant').addEventListener('change', probeShowUpdate);
     document.getElementById('probe-fuse-write-btn').onclick = probeWriteFuses;
     document.getElementById('probe-dump-btn').onclick = probeDump;
     document.getElementById('probe-flash-btn').onclick = probeFlashBootloader;
@@ -360,6 +413,7 @@ function probeInit() {
         document.querySelectorAll('.probe-btn').forEach(b => b.disabled = true);
         probeStatus('WebHID is not available here: use Chrome/Edge or the desktop app.', '#f59e0b');
     }
+    probeShowUpdate();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', probeInit);
 else probeInit();

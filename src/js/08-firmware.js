@@ -43,6 +43,7 @@ function fwPopulateVariants() {
     const family = fwCurrentFamily();
     const sel = document.getElementById('fw-variant');
     sel.innerHTML = family.firmwareVariants.map(v => `<option value="${v.value}">${v.label}</option>`).join('');
+    probeShowUpdate();
 }
 
 function fwPopulateVersions() {
@@ -175,6 +176,7 @@ async function fwDetectVariant(conn) {
         if (m) {
             const variantSel = document.getElementById('fw-variant');
             if ([...variantSel.options].some(o => o.value === 'V' + m[1])) variantSel.value = 'V' + m[1];
+            probeShowUpdate();
         }
         if (detEl) detEl.textContent = `detected ${name}`;
         if (ALTIMETER_PROFILES[familyId]) conn.setActiveProfile(familyId);
@@ -229,6 +231,7 @@ function fwDetectFamilyFromUsbIds(conn) {
     document.getElementById('fw-family').value = match.familyId;
     fwPopulateVariants();
     document.getElementById('fw-variant').value = match.variant;
+    probeShowUpdate();
     if (detEl) detEl.textContent = `detected ${ALL_BOARD_FAMILIES[match.familyId].displayName} ${match.variant} by USB id (${idHex})`;
     if (ALTIMETER_PROFILES[match.familyId]) conn.setActiveProfile(match.familyId);
     return match.familyId;
