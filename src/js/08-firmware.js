@@ -14,6 +14,7 @@ let fwBusy = false;
 let fwReconnectCancel = false; // set when the user clicks Reconnect manually
 let fwAppPid = null;           // USB productId of the app firmware (captured pre-flash);
                                // lets auto-reconnect tell the app apart from the bootloader
+let fwFlashPort = null;        // the port that was flashed; auto-reconnect must not grab another board
 let fwConfigBackup = null;     // { CONFIG_ID: value } read before flashing, restored after reconnect
 
 function fwStatus(msg, color = '#cbd5e1') {
@@ -242,6 +243,7 @@ async function fwEnterBootloaderViaTouch(conn) {
     // under the same vendor (0x239A) but a DIFFERENT productId, so this lets
     // auto-reconnect skip the bootloader's CDC port and wait for the app.
     try { fwAppPid = (p.getInfo && p.getInfo().usbProductId) || null; } catch (e) { fwAppPid = null; }
+    fwFlashPort = p;
     conn.keepReading = false;                                   // stop readLoop re-grabbing the reader
     if (conn.reader) { try { await conn.reader.cancel(); } catch (e) {} }
     // The Simulation tab holds port.writable's writer locked for its entire run (see
@@ -296,28 +298,24 @@ async function fwAdoptPort(conn, p) {
     return true;
 }
 
-// Aggressive best-effort auto-reconnect after flashing. getPorts() needs no
-// user gesture (unlike requestPort), so we poll it hard. Two things matter:
-//   1) We do NOT skip the pre-flash handle. After re-enumeration Chromium
-//      usually hands back the SAME SerialPort object, so skipping it was why
-//      auto-reconnect always failed. A genuinely dead handle just fails to
-//      open and we retry.
-//   2) We also listen for Web Serial's 'connect' event, which fires the moment
-//      the re-enumerated (auto-authorized) board appears, and grab it directly.
+// Aggressive best-effort auto-reconnect after flashing. Two things matter:
+//   1) Web Serial's 'connect' event fires the moment the re-enumerated board
+//      appears, as a NEW SerialPort object (seen in Electron 30), so grab that.
+//   2) We also keep retrying the pre-flash handle, in case a browser hands the
+//      same object back. A genuinely dead handle just fails to open.
 // fwAdoptPort() rejects the UF2 bootloader (same vendor, different productId)
 // so we wait for the app rather than grabbing the bootloader mid-reset.
 // If everything fails, the caller falls back to the manual Reconnect button.
 async function fwTryAutoReconnect(conn, timeoutMs = 15000) {
     fwReconnectCancel = false;
 
-    // Give the bootloader a moment to finish writing, reset, and let the app
-    // re-enumerate before we start grabbing ports — avoids racing the reset.
-    await fwSleep(1200);
-
     let freshPort = null;
-    const onConnect = (e) => { freshPort = e.port || (e.target && e.target.port) || freshPort; };
+    const onConnect = (e) => { freshPort = e.target || freshPort; };
     navigator.serial.addEventListener('connect', onConnect);
     try {
+        // Give the bootloader a moment to finish writing, reset, and let the app
+        // re-enumerate before we start grabbing ports — avoids racing the reset.
+        await fwSleep(1200);
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline && !fwReconnectCancel) {
             // The board just announced itself — try that handle first.
@@ -325,11 +323,13 @@ async function fwTryAutoReconnect(conn, timeoutMs = 15000) {
                 const p = freshPort; freshPort = null;
                 if (await fwAdoptPort(conn, p)) return true;
             }
-            // Otherwise try every authorized port (including the old handle).
+            // Otherwise try the old handle. getPorts() also lists every other connected board with
+            // the same productId, which must not get this board's config restored onto it.
             let ports = [];
             try { ports = await navigator.serial.getPorts(); } catch (e) {}
             for (const p of ports) {
                 if (fwReconnectCancel) return false;
+                if (fwFlashPort && p !== fwFlashPort) continue;
                 if (await fwAdoptPort(conn, p)) return true;
             }
             await fwSleep(400);
