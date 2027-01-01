@@ -130,13 +130,13 @@ const PROBE_CHIPS = [
 ];
 
 // One-click update targets, keyed by the Firmware tab's "<board> <variant>". fuses = [bits set here, their values] in user word 0.
-const PROBE_UPDATES = {
-    'SeriousGoose V3': {
-        chip: 'SAMD51', did: 0x60060505, name: 'bootloader-seriousgoose_v3-1af9b4c.bin',
-        image: '{{BASE64:bootloaders/bootloader-seriousgoose_v3-1af9b4c.bin}}',
-        fuses: [0x3C0007FF, 0x340003F4]   // BOOTPROT 13 (16 KB), BOD33 enabled at level 250 (3.0 V), action reset
-    }
+const SG_BOOTLOADER = {
+    chip: 'SAMD51', did: 0x60060505, name: 'bootloader-seriousgoose_v3-1af9b4c.bin',
+    image: '{{BASE64:bootloaders/bootloader-seriousgoose_v3-1af9b4c.bin}}',
+    fuses: [0x3C0007FF, 0x340003F4]   // BOOTPROT 13 (16 KB), BOD33 enabled at level 250 (3.0 V), action reset
 };
+// V1 shares the V3 pins the bootloader uses: LED PA16, boot switch PA15 to GND.
+const PROBE_UPDATES = { 'SeriousGoose V1': SG_BOOTLOADER, 'SeriousGoose V3': SG_BOOTLOADER };
 
 function probeWdtText(en, always, per, win, ew, wen) {
     return `WDT ${en ? 'enabled' : 'disabled'}${always ? ' (always on)' : ''}, period ${per} (${((8 << per) / 1024).toFixed(2)} s), window ${win}, early warning ${ew}, window mode ${wen ? 'on' : 'off'}`;
