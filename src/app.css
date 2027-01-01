@@ -276,6 +276,7 @@
         .ground-marker { color: var(--danger); font-size: 18px; text-align: center; text-shadow: 0 0 3px black; line-height: 18px; }
 
         /* Firmware tab */
+        #firmware-tab { overflow-y: auto; }
         .fw-panel { max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
         .fw-field { display: flex; align-items: center; gap: 10px; }
         .fw-label { width: 70px; font-size: 0.75rem; color: #94a3b8; }
